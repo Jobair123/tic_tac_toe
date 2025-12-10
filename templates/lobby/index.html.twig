@@ -1,0 +1,593 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Tic Tac Toe Lobby{% endblock %}
+
+{% block body %}
+<div class="lobby-container">
+    <div class="lobby-header">
+        <div class="logo">
+            <span class="logo-icon">⭕❌</span>
+            <h1>Tic Tac Toe Lobby</h1>
+            <p class="subtitle">Play with friends or random opponents</p>
+        </div>
+    </div>
+
+    <div class="lobby-content">
+        <!-- Create Game Card -->
+        <div class="create-game-card">
+            <div class="card-header">
+                <h2>🎮 Create New Game</h2>
+                <p>Start a new game and invite a friend</p>
+            </div>
+            <form action="{{ path('create_game') }}" method="post" class="create-form">
+                <div class="form-group">
+                    <div class="input-with-icon">
+                        <span class="input-icon">👤</span>
+                        <input 
+                            type="text" 
+                            name="name" 
+                            placeholder="Enter your display name" 
+                            required
+                            class="form-input"
+                            maxlength="20"
+                        >
+                    </div>
+                    <small class="form-hint">This name will be visible to other players</small>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg btn-block">
+                    <span class="btn-icon">➕</span>
+                    Create Game Room
+                </button>
+            </form>
+        </div>
+
+        <!-- Available Games Section -->
+        <div class="games-section">
+            <div class="section-header">
+                <h2>🎯 Available Games</h2>
+                <div class="games-count">
+                    <span class="count-badge">{{ games|length }}</span>
+                    Active games
+                </div>
+            </div>
+
+            {% if games|length > 0 %}
+                <div class="games-grid">
+                    {% for game in games %}
+                        <div class="game-card">
+                            <div class="game-card-header">
+                                <div class="game-id">Room #{{ game.id }}</div>
+                                <div class="game-status">
+                                    <span class="status-indicator waiting"></span>
+                                    Waiting for player
+                                </div>
+                            </div>
+                            
+                            <div class="game-card-body">
+                                <div class="game-host">
+                                    <div class="player-avatar">
+                                        <span class="avatar-icon">👑</span>
+                                    </div>
+                                    <div class="player-info">
+                                        <div class="player-name">{{ game.player1 }}</div>
+                                        <div class="player-role">Host</div>
+                                    </div>
+                                </div>
+                                
+                                <div class="game-meta">
+                                    <div class="meta-item">
+                                        <span class="meta-icon">⏱️</span>
+                                        <span class="meta-text">Just created</span>
+                                    </div>
+                                    <div class="meta-item">
+                                        <span class="meta-icon">👥</span>
+                                        <span class="meta-text">1/2 players</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="game-card-footer">
+                                <form action="{{ path('join_game', {'id': game.id}) }}" method="get" class="join-form">
+                                    <div class="form-group">
+                                        <div class="input-with-icon">
+                                            <span class="input-icon">👤</span>
+                                            <input 
+                                                type="text" 
+                                                name="name" 
+                                                placeholder="Your name" 
+                                                required
+                                                class="form-input-sm"
+                                                maxlength="20"
+                                            >
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-success btn-block">
+                                        <span class="btn-icon">🎯</span>
+                                        Join Game
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <div class="empty-icon">🎮</div>
+                    <h3>No games available yet</h3>
+                    <p>Be the first to create a game! Invite friends or wait for others to join.</p>
+                    <button onclick="document.querySelector('.create-form input').focus()" class="btn btn-outline">
+                        Create First Game
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+/* Base styles */
+.lobby-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+.lobby-header {
+    text-align: center;
+    margin-bottom: 40px;
+    padding: 30px 20px;
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.logo {
+    color: white;
+}
+
+.logo-icon {
+    font-size: 48px;
+    display: block;
+    margin-bottom: 10px;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+}
+
+.logo h1 {
+    font-size: 2.8rem;
+    margin: 0 0 10px 0;
+    font-weight: 700;
+    background: linear-gradient(45deg, #fff, #f0f0f0);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.subtitle {
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 1.1rem;
+    margin: 0;
+}
+
+/* Cards */
+.create-game-card {
+    background: white;
+    border-radius: 15px;
+    padding: 30px;
+    margin-bottom: 40px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+    border: 1px solid rgba(0,0,0,0.05);
+}
+
+.card-header {
+    margin-bottom: 25px;
+    text-align: center;
+}
+
+.card-header h2 {
+    color: #333;
+    margin: 0 0 8px 0;
+    font-size: 1.8rem;
+}
+
+.card-header p {
+    color: #666;
+    margin: 0;
+    font-size: 1rem;
+}
+
+/* Forms */
+.create-form {
+    max-width: 500px;
+    margin: 0 auto;
+}
+
+.form-group {
+    margin-bottom: 20px;
+}
+
+.input-with-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-icon {
+    position: absolute;
+    left: 15px;
+    font-size: 1.2rem;
+    color: #666;
+}
+
+.form-input {
+    width: 100%;
+    padding: 15px 15px 15px 45px;
+    border: 2px solid #e0e0e0;
+    border-radius: 10px;
+    font-size: 1rem;
+    transition: all 0.3s ease;
+    box-sizing: border-box;
+}
+
+.form-input-sm {
+    width: 100%;
+    padding: 10px 10px 10px 35px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    transition: all 0.3s ease;
+    box-sizing: border-box;
+}
+
+.form-input:focus,
+.form-input-sm:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.form-hint {
+    display: block;
+    margin-top: 5px;
+    color: #888;
+    font-size: 0.85rem;
+}
+
+/* Buttons */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-decoration: none;
+    gap: 8px;
+}
+
+.btn-block {
+    width: 100%;
+    display: flex;
+}
+
+.btn-lg {
+    padding: 15px 24px;
+    font-size: 1.1rem;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+}
+
+.btn-success {
+    background: linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%);
+    color: white;
+}
+
+.btn-success:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(76, 175, 80, 0.4);
+}
+
+.btn-outline {
+    background: transparent;
+    border: 2px solid #667eea;
+    color: #667eea;
+}
+
+.btn-outline:hover {
+    background: rgba(102, 126, 234, 0.1);
+}
+
+.btn-icon {
+    font-size: 1.2rem;
+}
+
+/* Games Section */
+.games-section {
+    background: white;
+    border-radius: 15px;
+    padding: 30px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+    border: 1px solid rgba(0,0,0,0.05);
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+    padding-bottom: 15px;
+    border-bottom: 2px solid #f0f0f0;
+}
+
+.section-header h2 {
+    color: #333;
+    margin: 0;
+    font-size: 1.8rem;
+}
+
+.games-count {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #666;
+    font-weight: 500;
+}
+
+.count-badge {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+/* Games Grid */
+.games-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 25px;
+}
+
+.game-card {
+    background: #fff;
+    border-radius: 12px;
+    border: 2px solid #f0f0f0;
+    overflow: hidden;
+    transition: all 0.3s ease;
+}
+
+.game-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+    border-color: #667eea;
+}
+
+.game-card-header {
+    padding: 20px;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.game-id {
+    font-size: 0.9rem;
+    color: #666;
+    font-weight: 500;
+    margin-bottom: 5px;
+}
+
+.game-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #333;
+    font-weight: 600;
+}
+
+.status-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.status-indicator.waiting {
+    background: #ff9800;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+}
+
+.game-card-body {
+    padding: 20px;
+}
+
+.game-host {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.player-avatar {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: white;
+}
+
+.player-info .player-name {
+    font-weight: 600;
+    color: #333;
+    font-size: 1.1rem;
+}
+
+.player-info .player-role {
+    color: #666;
+    font-size: 0.9rem;
+}
+
+.game-meta {
+    display: flex;
+    gap: 20px;
+}
+
+.meta-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #666;
+    font-size: 0.9rem;
+}
+
+.meta-icon {
+    font-size: 1rem;
+}
+
+.game-card-footer {
+    padding: 20px;
+    background: #f9f9f9;
+    border-top: 1px solid #e0e0e0;
+}
+
+.join-form {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+/* Empty State */
+.empty-state {
+    text-align: center;
+    padding: 50px 20px;
+}
+
+.empty-icon {
+    font-size: 64px;
+    margin-bottom: 20px;
+    opacity: 0.5;
+}
+
+.empty-state h3 {
+    color: #333;
+    margin: 0 0 10px 0;
+    font-size: 1.5rem;
+}
+
+.empty-state p {
+    color: #666;
+    margin: 0 0 25px 0;
+    max-width: 400px;
+    margin-left: auto;
+    margin-right: auto;
+    line-height: 1.5;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .lobby-container {
+        padding: 15px;
+    }
+    
+    .logo h1 {
+        font-size: 2rem;
+    }
+    
+    .games-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .section-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+    }
+    
+    .create-game-card,
+    .games-section {
+        padding: 20px;
+    }
+}
+
+@media (max-width: 480px) {
+    .game-card-footer {
+        flex-direction: column;
+    }
+    
+    .form-input-sm {
+        margin-bottom: 10px;
+    }
+    
+    .btn {
+        padding: 10px 15px;
+    }
+}
+</style>
+
+<script>
+// Auto-refresh the lobby every 10 seconds
+function refreshLobby() {
+    setTimeout(() => {
+        window.location.reload();
+    }, 10000);
+}
+
+// Highlight newly created games
+document.addEventListener('DOMContentLoaded', function() {
+    // Check if we just created a game (you can add this logic if needed)
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.has('created')) {
+        const createBtn = document.querySelector('.btn-primary');
+        createBtn.innerHTML = '<span class="btn-icon">✅</span> Game Created!';
+        createBtn.disabled = true;
+        setTimeout(() => {
+            createBtn.innerHTML = '<span class="btn-icon">➕</span> Create Game Room';
+            createBtn.disabled = false;
+        }, 2000);
+    }
+    
+    // Add animation to game cards
+    const gameCards = document.querySelectorAll('.game-card');
+    gameCards.forEach((card, index) => {
+        card.style.animationDelay = `${index * 0.1}s`;
+    });
+    
+    // Start auto-refresh
+    refreshLobby();
+});
+
+// Form validation
+document.querySelectorAll('form').forEach(form => {
+    form.addEventListener('submit', function(e) {
+        const nameInput = this.querySelector('input[name="name"]');
+        if (nameInput && nameInput.value.trim().length < 2) {
+            e.preventDefault();
+            alert('Please enter a name with at least 2 characters');
+            nameInput.focus();
+        }
+    });
+});
+</script>
+{% endblock %}

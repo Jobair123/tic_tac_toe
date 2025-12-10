@@ -1,0 +1,386 @@
+{# templates/game/index.html.twig #}
+{% extends 'base.html.twig' %}
+
+{% block title %}Tic Tac Toe{% endblock %}
+
+{% block body %}
+<div class="game-wrapper">
+    <h1>🎮 Tic Tac Toe</h1>
+
+    <div class="grid">
+        {% for i in 0..8 %}
+            <div class="cell" data-pos="{{ i }}"></div>
+        {% endfor %}
+    </div>
+
+    <div id="status">Loading...</div>
+    <div id="connection-status" class="connection-status"></div>
+    
+    <div class="game-info">
+        <div>You are: <strong>{{ player_name }}</strong></div>
+        <div id="game-version">Version: 0</div>
+        <div id="last-update">Last update: --:--:--</div>
+    </div>
+</div>
+
+<style>
+    .game-wrapper {
+        max-width: 500px;
+        margin: 0 auto;
+        padding: 20px;
+        text-align: center;
+    }
+    
+    .grid { 
+        display: grid; 
+        grid-template-columns: repeat(3, 1fr); 
+        gap: 8px; 
+        margin: 20px auto;
+        max-width: 324px;
+    }
+    .cell { 
+        aspect-ratio: 1;
+        border: 2px solid #333; 
+        font-size: 2.5em;
+        font-weight: bold;
+        text-align: center; 
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer; 
+        background: #f8f9fa;
+        transition: all 0.2s;
+        user-select: none;
+        border-radius: 8px;
+    }
+    .cell:hover { 
+        background: #e9ecef; 
+        transform: scale(1.02);
+    }
+    .cell.x { 
+        color: #2196f3; 
+        text-shadow: 0 2px 4px rgba(33, 150, 243, 0.3);
+    }
+    .cell.o { 
+        color: #f44336; 
+        text-shadow: 0 2px 4px rgba(244, 67, 54, 0.3);
+    }
+    .cell.taken { 
+        cursor: not-allowed; 
+    }
+    .cell.taken:hover { 
+        background: #f8f9fa; 
+        transform: none;
+    }
+    
+    #status { 
+        margin: 25px 0;
+        font-weight: bold; 
+        font-size: 1.3em;
+        min-height: 32px;
+        padding: 10px;
+        border-radius: 8px;
+        background: #f8f9fa;
+    }
+    
+    .connection-status {
+        margin: 10px 0;
+        font-size: 0.9em;
+        min-height: 20px;
+    }
+    
+    .game-info {
+        margin-top: 25px;
+        padding: 15px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        font-size: 0.9em;
+        text-align: left;
+    }
+    
+    .game-info > div {
+        margin: 5px 0;
+    }
+    
+    .winner { color: #4caf50; }
+    .your-turn { color: #2196f3; }
+    .waiting { color: #ff9800; }
+    .game-over { color: #f44336; }
+    
+    @media (max-width: 500px) {
+        .grid { gap: 5px; }
+        .cell { font-size: 2em; }
+    }
+</style>
+
+<script>
+const gameId = "{{ game.id }}";
+const player = "{{ player_name }}";
+let gameVersion = {{ game.version }};
+let lastMoveTime = {{ game.updatedAt ? game.updatedAt.timestamp : 0 }};
+let isMyTurn = false;
+let gameWinner = null;
+let boardState = "{{ game.board }}";
+let pollTimeout = null;
+let isPolling = true;
+let retryCount = 0;
+let lastPollTime = 0;
+
+// DOM elements
+const cells = document.querySelectorAll('.cell');
+const statusEl = document.getElementById('status');
+const connectionStatus = document.getElementById('connection-status');
+const gameVersionEl = document.getElementById('game-version');
+const lastUpdateEl = document.getElementById('last-update');
+
+// Polling intervals (in ms)
+const POLL_INTERVALS = {
+    MY_TURN: 1000,
+    OPPONENT_TURN: 2000,
+    GAME_OVER: 5000,
+    CONNECTION_ERROR: 5000
+};
+
+// Initialize board
+function renderBoard() {
+    cells.forEach((cell, index) => {
+        const mark = boardState[index];
+        cell.textContent = mark !== '-' ? mark : '';
+        cell.className = 'cell';
+        if (mark !== '-') {
+            cell.classList.add('taken', mark.toLowerCase());
+        }
+    });
+}
+
+// Update UI status
+function updateStatus(turn, winner) {
+    isMyTurn = (turn === player);
+    gameWinner = winner;
+    
+    if (winner) {
+        if (winner === 'draw') {
+            statusEl.textContent = "🤝 It's a draw!";
+            statusEl.className = 'game-over';
+        } else if (winner === player) {
+            statusEl.textContent = "🎉 You won!";
+            statusEl.className = 'winner';
+        } else {
+            statusEl.textContent = "😔 You lost!";
+            statusEl.className = 'game-over';
+        }
+        isPolling = false;
+    } else if (isMyTurn) {
+        statusEl.textContent = "✅ Your turn! Click a cell.";
+        statusEl.className = 'your-turn';
+    } else {
+        statusEl.textContent = `⏳ Waiting for ${turn}...`;
+        statusEl.className = 'waiting';
+    }
+    
+    // Update game info
+    gameVersionEl.textContent = `Version: ${gameVersion}`;
+    lastUpdateEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+}
+
+// Make a move
+async function makeMove(pos) {
+    if (!isMyTurn || boardState[pos] !== '-' || gameWinner) return;
+    
+    // Visual feedback
+    const cell = cells[pos];
+    cell.style.opacity = '0.5';
+    
+    try {
+        const response = await fetch(`/api/game/${gameId}/move?name=${encodeURIComponent(player)}`, {
+            method: 'POST',
+            headers: { 
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: `pos=${pos}`
+        });
+        
+        cell.style.opacity = '';
+        
+        if (!response.ok) {
+            const error = await response.json();
+            showMessage(error.error || 'Move failed', true);
+            return;
+        }
+        
+        const data = await response.json();
+        updateGameState(data);
+        
+        // Immediate poll after move
+        clearTimeout(pollTimeout);
+        setTimeout(checkForUpdates, 300);
+        
+    } catch (error) {
+        console.error('Move error:', error);
+        cell.style.opacity = '';
+        showMessage('Connection error. Move may not have been saved.', true);
+    }
+}
+
+// Update game state
+function updateGameState(data) {
+    boardState = data.board;
+    gameVersion = data.version;
+    lastMoveTime = data.last_move_at || lastMoveTime;
+    renderBoard();
+    updateStatus(data.turn, data.winner);
+}
+
+// Check for updates
+async function checkForUpdates() {
+    if (!isPolling) return;
+    
+    // Prevent multiple simultaneous requests
+    if (Date.now() - lastPollTime < 500) {
+        scheduleNextPoll();
+        return;
+    }
+    
+    lastPollTime = Date.now();
+    
+    try {
+        // Add cache buster
+        const response = await fetch(`/api/game/${gameId}/state?version=${gameVersion}&_=${Date.now()}`);
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        
+        const data = await response.json();
+        
+        if (data.unchanged) {
+            // No changes, just update connection status
+            connectionStatus.textContent = "🟢 Connected";
+            connectionStatus.style.color = "#4caf50";
+            retryCount = 0;
+        } else {
+            // Game state changed
+            updateGameState(data);
+            connectionStatus.textContent = "🟢 Game updated";
+            connectionStatus.style.color = "#4caf50";
+            retryCount = 0;
+        }
+        
+    } catch (error) {
+        retryCount++;
+        console.warn('Poll error:', error);
+        
+        connectionStatus.textContent = `⚠️ Connection lost (${retryCount})`;
+        connectionStatus.style.color = "#f44336";
+        
+        // Exponential backoff with max 10 seconds
+        const backoffDelay = Math.min(1000 * Math.pow(1.5, retryCount - 1), 10000);
+        
+        // If too many errors, switch to ping endpoint
+        if (retryCount > 3) {
+            await tryPingEndpoint();
+        }
+        
+        pollTimeout = setTimeout(checkForUpdates, backoffDelay);
+        return;
+    }
+    
+    scheduleNextPoll();
+}
+
+// Lightweight ping check
+async function tryPingEndpoint() {
+    try {
+        const response = await fetch(`/api/game/${gameId}/ping?_=${Date.now()}`);
+        const data = await response.json();
+        
+        if (data.version > gameVersion) {
+            // Version changed, force full update
+            gameVersion = data.version;
+            checkForUpdates();
+        }
+    } catch (error) {
+        // Ping also failed, continue with normal polling
+    }
+}
+
+// Schedule next poll based on game state
+function scheduleNextPoll() {
+    if (!isPolling) return;
+    
+    let interval;
+    if (gameWinner) {
+        interval = POLL_INTERVALS.GAME_OVER;
+    } else if (isMyTurn) {
+        interval = POLL_INTERVALS.MY_TURN;
+    } else {
+        interval = POLL_INTERVALS.OPPONENT_TURN;
+    }
+    
+    // Add jitter to prevent synchronized requests
+    const jitter = Math.random() * 500;
+    pollTimeout = setTimeout(checkForUpdates, interval + jitter);
+}
+
+// Show temporary message
+function showMessage(text, isError = false) {
+    const originalText = statusEl.textContent;
+    const originalClass = statusEl.className;
+    
+    statusEl.textContent = text;
+    statusEl.className = isError ? 'game-over' : '';
+    
+    setTimeout(() => {
+        if (statusEl.textContent === text) {
+            statusEl.textContent = originalText;
+            statusEl.className = originalClass;
+        }
+    }, 3000);
+}
+
+// Initialize game
+function initGame() {
+    renderBoard();
+    updateStatus("{{ game.turn }}", "{{ game.winner }}");
+    
+    // Add click handlers
+    cells.forEach(cell => {
+        cell.addEventListener('click', (e) => {
+            if (!isMyTurn || gameWinner) return;
+            const pos = parseInt(e.target.dataset.pos);
+            makeMove(pos);
+        });
+    });
+    
+    // Start polling
+    setTimeout(checkForUpdates, 1000);
+    
+    // Handle visibility changes
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && isPolling) {
+            // Tab became visible, check immediately
+            clearTimeout(pollTimeout);
+            checkForUpdates();
+        }
+    });
+    
+    // Handle window focus
+    window.addEventListener('focus', () => {
+        if (isPolling) {
+            clearTimeout(pollTimeout);
+            checkForUpdates();
+        }
+    });
+    
+    // Cleanup on unload
+    window.addEventListener('beforeunload', () => {
+        isPolling = false;
+        clearTimeout(pollTimeout);
+    });
+}
+
+// Start the game when page loads
+document.addEventListener('DOMContentLoaded', initGame);
+</script>
+{% endblock %}
